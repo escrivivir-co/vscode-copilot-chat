@@ -125,11 +125,14 @@ CopilotEngine/
 - El código fuente es suficiente para entender el sistema (no necesitamos ejecutar la extensión)
 - Los archivos `.tsx` de prompts son la fuente de verdad para el system message
 
-### Gaps por Resolver
-1. [ ] ¿Cómo interactúa el `promptRegistry` con las instrucciones de `.github/`?
-2. [ ] ¿Dónde se inyectan los attachments (archivos adjuntos)?
-3. [ ] ¿Cómo funciona el sistema de caching de contexto?
-4. [ ] ¿Cómo se combinan los prompts de usuario con los system prompts?
+### Gaps Resueltos ✅
+1. [x] `promptRegistry` carga instrucciones via `CustomInstructionsService.getAgentInstructions()` (línea 87, customInstructions.tsx)
+2. [x] Attachments se inyectan en `CustomInstructions.render()` (línea 79, customInstructions.tsx)
+3. [x] Caching usa `observableFromEvent(onDidChangeConfiguration)` - recarga solo cuando cambia settings
+4. [x] Prompts se combinan en `CustomInstructions.tsx` via `@vscode/prompt-tsx` JSX components
+
+### Gaps Pendientes
+1. [ ] ¿Cómo evalúa VS Code core el patrón `applyTo` contra archivos activos? (no está en CopilotEngine)
 
 ---
 
@@ -148,3 +151,73 @@ CopilotEngine/
 - [Prompts Guide](docs/prompts.md) - Cómo crear prompts por modelo
 - [Tools Guide](docs/tools.md) - Cómo crear tools
 - [VS Code Chat API](https://code.visualstudio.com/api/extension-guides/chat)
+
+---
+
+## Backlog Wishes (Upstream)
+
+> **Contexto**: Funcionalidades que requeriríamos de CopilotEngine para implementar ciertas épicas del Scriptorium.  
+> **Política**: CopilotEngine es ReadOnly. Estas son propuestas para upstream consideration.
+
+### WISH-01: Hook de Filtrado Dinámico de Instrucciones
+
+**Épica relacionada**: SCRIPT-2.1.0 (TypedPrompting Context Manager)
+
+**Problema**: Queremos que un agente `@indice` resuelva dinámicamente qué instrucciones cargar basándose en el "foco semántico" de la conversación, no solo en el archivo activo.
+
+**Análisis técnico**:
+- El filtrado de instrucciones por `applyTo` se evalúa en **VS Code core** (microsoft/vscode), no en CopilotEngine
+- `CustomInstructionsService` usa `observableFromEvent(onDidChangeConfiguration)` que solo dispara cuando cambia `settings.json`, NO por cada request
+- El componente `CustomInstructions.tsx` (línea 87) lee instrucciones de forma estática
+
+**Archivos analizados**:
+```
+src/platform/customInstructions/common/customInstructionsService.ts:118-135
+src/extension/prompts/node/panel/customInstructions.tsx:87-95
+src/util/vs/workbench/contrib/chat/common/promptSyntax/promptFileParser.ts:190
+```
+
+**Hook propuesto** (opciones):
+
+```typescript
+// Opción A: Callback de filtrado
+interface ICustomInstructionsFilter {
+  filter(instructions: ICustomInstructions[], context: IChatContext): ICustomInstructions[];
+}
+
+// Opción B: Evento pre-render
+interface ICustomInstructionsService {
+  onBeforeInstructionsRender: Event<{ instructions: ICustomInstructions[], context: IChatContext }>;
+}
+
+// Opción C: Contribution point en package.json
+{
+  "contributes": {
+    "chatInstructionsFilter": [{
+      "id": "my-filter",
+      "handler": "./dist/instructionsFilter.js"
+    }]
+  }
+}
+```
+
+**Workaround actual**: Usar el sistema de `applyTo` existente con patrones glob estáticos, organizando instrucciones por carpetas según contexto esperado.
+
+**Impacto de no tener**: El Context Manager del Scriptorium debe ser manual (Context Packs) en lugar de dinámico.
+
+### WISH-02: API para Acceder a Skills desde Chat Participants
+
+**Problema**: Los skills (`.github/skills/`, `.copilot/skills/`) solo funcionan para el agente `@agent` nativo. No hay forma de que un chat participant registrado por extensión acceda al sistema de skills.
+
+**Análisis técnico**:
+- `WORKSPACE_SKILL_FOLDERS` definido en `customInstructionsService.ts` línea ~170
+- `_matchInstructionLocationsFromSkills` solo se evalúa si `chat.useAgentSkills = true`
+- No hay API pública para extensiones
+
+**Hook propuesto**:
+```typescript
+// En la API de chatParticipant
+interface ChatParticipantOptions {
+  skillFolders?: string[];  // Carpetas adicionales de skills
+}
+```
