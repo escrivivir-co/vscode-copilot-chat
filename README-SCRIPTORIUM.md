@@ -221,3 +221,28 @@ interface ChatParticipantOptions {
   skillFolders?: string[];  // Carpetas adicionales de skills
 }
 ```
+
+### WISH-03: ~~Canal de Comunicación UI Externa → VS Code~~ (ARCHIVADO)
+
+**Estado**: ✅ Archivado — Resuelto vía MCP Server
+
+**Épica relacionada**: SCRIPT-2.2.4 (MCP Presets Server)
+
+**Problema original**: Las UIs externas (Zeus/MCPGallery, TypedPromptsEditor, web apps) no tienen forma nativa de comunicarse con VS Code para actualizar configuración de Copilot Chat (ej: activar un Context Pack).
+
+**Solución implementada**: En lugar de un canal directo UI→VS Code, usamos un **MCP Server real** (`PresetsMCPServer`) que:
+
+1. Expone tools invocables por el LLM: `list_presets`, `activate_preset`, `get_preset_tools`
+2. Expone resources: `catalog://presets`, `catalog://assignments`
+3. El usuario interactúa vía Copilot Chat, el LLM invoca las tools
+
+**Arquitectura**:
+```
+[Usuario: "Activa preset X"] → [LLM] → [tool activate_preset] → [PresetsMCPServer:3067]
+```
+
+**Patrón reutilizado**: `NovelistEditor/mcp-core-sdk` con `BaseMCPServer` + `@modelcontextprotocol/sdk`
+
+**Referencia**: [08_Formacion_McpPresets_MCP_Server.md](../ARCHIVO/DISCO/BACKLOG_BORRADORES/Diciembre_29_TypedPrompting_ContextManager/08_Formacion_McpPresets_MCP_Server.md)
+
+**Fecha de archivo**: 2025-12-29
